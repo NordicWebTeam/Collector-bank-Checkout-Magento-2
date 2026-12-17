@@ -52,16 +52,83 @@ class InvoiceHandler
         if ($invoiceShippingInclTax > 0
             && !$order->getPayment()->getShippingCaptured()
         ) {
-            $shippingArticle = $articleList->getShippingArticle((string) $order->getShippingMethod());
-            if ($shippingArticle
-                && (int) round((float) $shippingArticle->getUnitPrice() * 100) * (int) $shippingArticle->getQuantity()
-                    === $invoiceShippingInclTax
-            ) {
+            // No silent capture without shipping: Magento would mark the invoice paid while Walley only
+            // captured the products. Refuse when the rows aren't found, like the credit memo side.
+            foreach ($this->getShippingArticles($articleList, $order, $invoiceShippingInclTax) as $shippingArticle) {
                 $matchingArticles->addArticle($shippingArticle);
             }
         }
 
         return $matchingArticles;
+    }
+
+    /**
+     * The Walley rows for the invoice's shipping, found like CreditMemoHandler does: the delivery checkout
+     * fee rows saved with the order (shipments[].feeItemId), then the shipping method code, then the older
+     * fixed names. The rows must add up to the invoice's shipping incl. tax.
+     *
+     * @return \Webbhuset\CollectorCheckout\Service\Sdk\Payment\Invoice\Article\Article[]
+     * @throws \Webbhuset\CollectorCheckout\Exception\Exception
+     */
+    private function getShippingArticles(
+        ArticleList $articleList,
+        \Magento\Sales\Api\Data\OrderInterface $order,
+        int $invoiceShippingInclTax
+    ): array {
+        $candidates = [];
+        $feeItemIds = $this->getDeliveryFeeItemIds($order);
+        if ($feeItemIds) {
+            $articles = [];
+            foreach ($feeItemIds as $feeItemId) {
+                $article = $articleList->getArticleBySku($feeItemId);
+                if (!$article) {
+                    $articles = [];
+                    break;
+                }
+                $articles[] = $article;
+            }
+            if ($articles) {
+                $candidates[] = $articles;
+            }
+        }
+        foreach ([(string) $order->getShippingMethod(), 'Frakt', 'Fragt', 'Toimituskulut'] as $id) {
+            if ($id !== '' && ($article = $articleList->getArticleBySku($id))) {
+                $candidates[] = [$article];
+            }
+        }
+
+        foreach ($candidates as $articles) {
+            $total = 0;
+            foreach ($articles as $article) {
+                $total += (int) round((float) $article->getUnitPrice() * 100) * (int) $article->getQuantity();
+            }
+            if ($total === $invoiceShippingInclTax) {
+                return $articles;
+            }
+        }
+
+        throw new \Webbhuset\CollectorCheckout\Exception\Exception(
+            __('The shipping row on the Walley invoice does not match this invoice\'s shipping. Please capture this invoice in the merchant portal.')
+        );
+    }
+
+    /**
+     * @return string[]
+     */
+    private function getDeliveryFeeItemIds(\Magento\Sales\Api\Data\OrderInterface $order): array
+    {
+        if (!$order instanceof \Magento\Sales\Model\Order) {
+            return [];
+        }
+        $data = json_decode((string) json_encode($this->orderHandler->getDeliveryCheckoutShipmentData($order)), true);
+        $ids = [];
+        foreach ((array) ($data['shipments'] ?? []) as $shipment) {
+            if (is_array($shipment) && !empty($shipment['feeItemId'])) {
+                $ids[] = (string) $shipment['feeItemId'];
+            }
+        }
+
+        return array_values(array_unique($ids));
     }
 
     /**
