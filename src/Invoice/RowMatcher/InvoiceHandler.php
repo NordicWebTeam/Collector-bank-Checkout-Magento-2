@@ -49,7 +49,7 @@ class InvoiceHandler
         if ($invoiceShippingAmount >= 0
             && !$order->getPayment()->getShippingCaptured()
         ) {
-            $shippingArticle = $articleList->getShippingArticle();
+            $shippingArticle = $articleList->getShippingArticle((string) $order->getShippingMethod());
             if ($shippingArticle) {
                 $matchingArticles->addArticle($shippingArticle);
             }

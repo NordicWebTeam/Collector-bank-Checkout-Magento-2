@@ -212,12 +212,14 @@ class RowMatcher
         }
         $qty = 1;
 
+        // WAL-50: use the InvoiceRow constructor's argument names (quantity, unitPrice, vat), like
+        // Article::toInvoiceRow(). With qty/adjustmentFee/taxPercent they were null and the credit memo failed.
         return $this->invoiceRowFactory->create([
-            'articleId' => $articleId,
-            'description' => $description,
-            'qty' => $qty,
-            'adjustmentFee' => $adjustmentFee,
-            'taxPercent' => (float) $taxPercent,
+            'articleId' => (string) $articleId,
+            'description' => (string) $description,
+            'quantity' => $qty,
+            'unitPrice' => (float) $adjustmentFee,
+            'vat' => (float) $taxPercent,
             'type' => $type
         ]);
     }
