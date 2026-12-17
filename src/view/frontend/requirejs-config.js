@@ -16,6 +16,12 @@ var config = {
             },
             'Magento_Checkout/js/model/cart/totals-processor/default' : {
                 'Webbhuset_CollectorCheckout/js/action/suspend-wrapper-estimate-totals': true
+            },
+            'Magento_SalesRule/js/action/set-coupon-code' : {
+                'Webbhuset_CollectorCheckout/js/action/suspend-wrapper-coupon': true
+            },
+            'Magento_SalesRule/js/action/cancel-coupon' : {
+                'Webbhuset_CollectorCheckout/js/action/suspend-wrapper-coupon': true
             }
         }
     },

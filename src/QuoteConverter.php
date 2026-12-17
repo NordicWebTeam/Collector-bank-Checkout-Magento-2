@@ -99,9 +99,43 @@ class QuoteConverter
             $items = array_merge($items, [$roundingError]);
         }
         $items = $this->renameDuplicates($items);
-        $cart = $this->cartFactory->create(['items' => $items]);
+        $cart = $this->cartFactory->create([
+            'items' => $items,
+            'shippingProperties' => $this->getShippingProperties($quote),
+        ]);
 
         return $cart;
+    }
+
+    /**
+     * WAL-49: With the custom delivery adapter, Walley fetches delivery methods from Magento again only when
+     * the cart it receives changes. A coupon that only gives free shipping leaves the items unchanged, so the
+     * iframe kept the old delivery prices while the Magento total dropped, and the purchase was refused.
+     * Send a key built from the quote's shipping-relevant state: when it changes, the cart update differs,
+     * Walley refetches the delivery methods. Walley passes the key to the adapter as a query parameter, which
+     * the delivery controller ignores. The frontend suspends/resumes the iframe around coupon changes so the
+     * new delivery fees are loaded.
+     *
+     * @param Quote $quote
+     * @return array|null
+     */
+    public function getShippingProperties(Quote $quote): ?array
+    {
+        $config = $this->config->create(['storeId' => (int)$quote->getStoreId()]);
+        if (!$config->getIsDeliveryCheckoutActive() || !$config->getIsCustomDeliveryAdapter()) {
+            return null;
+        }
+
+        $shippingAddress = $quote->getShippingAddress();
+        $state = [
+            (string)$quote->getCouponCode(),
+            (string)$quote->getAppliedRuleIds(),
+            (string)$shippingAddress->getAppliedRuleIds(),
+            (int)(bool)$shippingAddress->getFreeShipping(),
+            number_format((float)$shippingAddress->getShippingDiscountAmount(), 2, '.', ''),
+        ];
+
+        return ['magentoShippingRules' => substr(hash('sha256', implode('|', $state)), 0, 16)];
     }
 
     protected function renameDuplicates($items)

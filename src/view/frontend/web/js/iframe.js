@@ -16,8 +16,15 @@ define([
          }
     };
 
+    // Resume regardless of the guard, for an action that suspended and must reload once it is done (WAL-49)
+    function forceResume() {
+        window.collector.checkout.api.resume();
+        suspendActionHaveBeenTriggered = false;
+    };
+
     return {
         suspend: suspend,
         resume: resume,
+        forceResume: forceResume,
     };
 });

@@ -10,11 +10,21 @@ class Cart
 {
     private array $items = [];
     private $totalAmount;
+    private ?array $shippingProperties;
 
+    /**
+     * @param array      $items
+     * @param int|null   $totalAmount
+     * @param array|null $shippingProperties Key/value pairs Walley passes to the delivery adapter as query
+     *                                       parameters (Delivery Module only). A changed value makes Walley
+     *                                       fetch the delivery methods again.
+     */
     public function __construct(
         array $items,
-        ?int $totalAmount = null
+        ?int $totalAmount = null,
+        ?array $shippingProperties = null
     ) {
+        $this->shippingProperties = $shippingProperties ?: null;
         // Type check items
         foreach ($items as $item) {
             $this->addItem($item);
@@ -36,14 +46,24 @@ class Cart
         return $this->totalAmount;
     }
 
+    public function getShippingProperties(): ?array
+    {
+        return $this->shippingProperties;
+    }
+
     public function toArray() : array
     {
         $items = array_map(function($item) {
             return $item->toArray();
         }, $this->getItems());
 
-        return [
+        $data = [
             'items' => $items,
         ];
+        if ($this->shippingProperties) {
+            $data['shippingProperties'] = $this->shippingProperties;
+        }
+
+        return $data;
     }
 }
