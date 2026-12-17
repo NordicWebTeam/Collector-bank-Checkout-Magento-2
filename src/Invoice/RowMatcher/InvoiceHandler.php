@@ -44,13 +44,19 @@ class InvoiceHandler
         \Magento\Sales\Model\Order\Invoice $invoice,
         \Magento\Sales\Api\Data\OrderInterface $order
     ): ArticleList {
-        $invoiceShippingAmount = $invoice->getShippingAmount();
+        // Only this invoice's shipping: an earlier invoice that wasn't captured online (shipping_captured
+        // still 0) must not make a later invoice without shipping capture the whole shipping row.
+        // Compared in minor units (öre/cent), like the credit memo side.
+        $invoiceShippingInclTax = (int) round((float) $invoice->getShippingInclTax() * 100);
 
-        if ($invoiceShippingAmount >= 0
+        if ($invoiceShippingInclTax > 0
             && !$order->getPayment()->getShippingCaptured()
         ) {
-            $shippingArticle = $articleList->getShippingArticle();
-            if ($shippingArticle) {
+            $shippingArticle = $articleList->getShippingArticle((string) $order->getShippingMethod());
+            if ($shippingArticle
+                && (int) round((float) $shippingArticle->getUnitPrice() * 100) * (int) $shippingArticle->getQuantity()
+                    === $invoiceShippingInclTax
+            ) {
                 $matchingArticles->addArticle($shippingArticle);
             }
         }

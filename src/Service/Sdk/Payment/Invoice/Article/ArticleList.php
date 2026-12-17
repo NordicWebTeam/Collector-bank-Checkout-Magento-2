@@ -97,9 +97,15 @@ class ArticleList
         return $this->getArticleBySku(\Webbhuset\CollectorCheckout\Gateway\Config::CURRENCY_ROUNDING_SKU);
     }
 
-    public function getShippingArticle(): ?Article
+    /**
+     * @param string|null $shippingMethod The order's shipping method code; checkout sends shipping with this id
+     */
+    public function getShippingArticle(?string $shippingMethod = null): ?Article
     {
-        return $this->getArticleBySku("Frakt") ?: $this->getArticleBySku("Fragt") ?: $this->getArticleBySku("Toimituskulut");
+        return $this->getArticleBySku("Frakt")
+            ?: $this->getArticleBySku("Fragt")
+            ?: $this->getArticleBySku("Toimituskulut")
+            ?: ($shippingMethod ? $this->getArticleBySku($shippingMethod) : null);
     }
 
     public function getInvoiceRows():InvoiceRows
